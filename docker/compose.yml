@@ -1,0 +1,10 @@
+services:
+  grid-explorer:
+    build: .
+    container_name: grid-explorer
+    ports:
+      - "8000:8000"
+    environment:
+      APP_NAME: Grid Explorer
+      SPARQL_ENDPOINT: http://oxygraph:7878/query
+    restart: unless-stopped
