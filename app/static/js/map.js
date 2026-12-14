@@ -2,7 +2,6 @@ let map = null;
 
 function initializeMap() {
     const element = document.getElementById("map");
-
     if (!element) return;
 
     if (map) {
@@ -40,7 +39,6 @@ function initializeMap() {
         if (!element.isConnected) return;
 
         const enabledVoltages = new Set([10, 20, 25]);
-        let usagePointsEnabled = true;
 
         const markerLayer = L.featureGroup().addTo(map);
 
@@ -49,7 +47,6 @@ function initializeMap() {
             spiderfyOnMaxZoom: true,
             disableClusteringAtZoom: 16,
             maxClusterRadius: 60,
-
             iconCreateFunction: function(cluster) {
                 const count = cluster.getChildCount();
 
@@ -105,18 +102,56 @@ function initializeMap() {
             );
         }
 
-        function updateConnections() {
-            connectionLayer.clearLayers();
-
-            if (!selectedStationId) {
-                map.removeLayer(connectionLayer);
-                return;
+        // Find all stations transitively connected to the selected station.
+        function connectedStationIds(visibleIds) {
+            if (!selectedStationId || !visibleIds.has(selectedStationId)) {
+                return new Set();
             }
 
-            const visibleIds = visibleStationIds();
+            const adjacency = new Map();
 
-            if (!visibleIds.has(selectedStationId)) {
-                selectedStationId = null;
+            connections.features.forEach(feature => {
+                const p = feature.properties;
+                const station1 = p.station1_id;
+                const station2 = p.station2_id;
+
+                if (!visibleIds.has(station1) || !visibleIds.has(station2)) {
+                    return;
+                }
+
+                if (!adjacency.has(station1)) {
+                    adjacency.set(station1, []);
+                }
+
+                if (!adjacency.has(station2)) {
+                    adjacency.set(station2, []);
+                }
+
+                adjacency.get(station1).push(station2);
+                adjacency.get(station2).push(station1);
+            });
+
+            const connected = new Set([selectedStationId]);
+            const queue = [selectedStationId];
+
+            while (queue.length > 0) {
+                const current = queue.shift();
+
+                for (const neighbour of adjacency.get(current) || []) {
+                    if (connected.has(neighbour)) continue;
+
+                    connected.add(neighbour);
+                    queue.push(neighbour);
+                }
+            }
+
+            return connected;
+        }
+
+        function updateConnections(connectedIds) {
+            connectionLayer.clearLayers();
+
+            if (!selectedStationId || connectedIds.size <= 1) {
                 map.removeLayer(connectionLayer);
                 return;
             }
@@ -125,12 +160,8 @@ function initializeMap() {
                 const p = feature.properties;
 
                 return (
-                    visibleIds.has(p.station1_id) &&
-                    visibleIds.has(p.station2_id) &&
-                    (
-                        p.station1_id === selectedStationId ||
-                        p.station2_id === selectedStationId
-                    )
+                    connectedIds.has(p.station1_id) &&
+                    connectedIds.has(p.station2_id)
                 );
             });
 
@@ -151,17 +182,31 @@ function initializeMap() {
 
             const visibleIds = visibleStationIds();
 
+            if (selectedStationId && !visibleIds.has(selectedStationId)) {
+                selectedStationId = null;
+            }
+
+            const connectedIds = connectedStationIds(visibleIds);
+
             substations.features.forEach(feature => {
                 const id = feature.properties.id;
 
                 if (!visibleIds.has(id)) return;
 
                 const marker = markers.get(id);
-                marker.setRadius(id === selectedStationId ? 7 : 5);
+
+                if (id === selectedStationId) {
+                    marker.setRadius(7);
+                } else if (connectedIds.has(id)) {
+                    marker.setRadius(6);
+                } else {
+                    marker.setRadius(5);
+                }
+
                 marker.addTo(markerLayer);
             });
 
-            updateConnections();
+            updateConnections(connectedIds);
         }
 
         // Station markers
@@ -216,7 +261,7 @@ function initializeMap() {
                 {
                     radius: 5,
                     color: "#ffffff",
-                    weight: 1,
+                    weight: 1.5,
                     fillColor: "#f59e0b",
                     fillOpacity: 1
                 }
@@ -224,18 +269,14 @@ function initializeMap() {
 
             const popup = document.createElement("div");
             const name = document.createElement("strong");
-            const ean = document.createElement("div");
             const id = document.createElement("div");
 
             name.textContent =
                 feature.properties.name || "Overdrachtspunt";
 
-            ean.textContent =
-                `EAN: ${feature.properties.ean || "Unknown"}`;
-
             id.textContent = feature.properties.id;
 
-            popup.append(name, ean, id);
+            popup.append(name, id);
             marker.bindPopup(popup);
 
             usagePointLayer.addLayer(marker);
@@ -264,12 +305,14 @@ function initializeMap() {
 
                 [25, 20, 10].forEach(voltage => {
                     const label = document.createElement("label");
+
                     label.style.display = "block";
                     label.style.whiteSpace = "nowrap";
                     label.style.cursor = "pointer";
                     label.style.color = stationColor(voltage);
 
                     const checkbox = document.createElement("input");
+
                     checkbox.type = "checkbox";
                     checkbox.checked = true;
                     checkbox.style.marginRight = "6px";
@@ -289,20 +332,20 @@ function initializeMap() {
                 });
 
                 const usageLabel = document.createElement("label");
+
                 usageLabel.style.display = "block";
                 usageLabel.style.whiteSpace = "nowrap";
                 usageLabel.style.cursor = "pointer";
                 usageLabel.style.color = "#d97706";
 
                 const usageCheckbox = document.createElement("input");
+
                 usageCheckbox.type = "checkbox";
                 usageCheckbox.checked = true;
                 usageCheckbox.style.marginRight = "6px";
 
                 usageCheckbox.addEventListener("change", function() {
-                    usagePointsEnabled = this.checked;
-
-                    if (usagePointsEnabled) {
+                    if (this.checked) {
                         usagePointLayer.addTo(map);
                     } else {
                         map.removeLayer(usagePointLayer);
