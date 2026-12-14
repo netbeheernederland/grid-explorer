@@ -5,7 +5,7 @@ from app.core.config import settings
 
 from app.routes.home import router as home_router
 from app.routes.health import router as health_router
-from app.routes.map import router as map_router
+from app.routes.map.router import router as map_router
 
 
 app = FastAPI(

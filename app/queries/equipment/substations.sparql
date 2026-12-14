@@ -1,0 +1,10 @@
+PREFIX cim: <https://cim.ucaiug.io/ns#>
+
+SELECT DISTINCT ?substation ?name
+WHERE {
+    ?substation a cim:Substation .
+
+    OPTIONAL {
+        ?substation cim:IdentifiedObject.name ?name .
+    }
+}
