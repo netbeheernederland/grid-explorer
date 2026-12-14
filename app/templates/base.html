@@ -2,7 +2,6 @@
 <html lang="en">
 
 <head>
-
     <meta charset="utf-8">
 
     <meta
@@ -11,17 +10,35 @@
 
     <title>Grid Explorer</title>
 
+    <!-- HTMX -->
     <script
         src="https://unpkg.com/htmx.org@2.0.7">
     </script>
 
+    <!-- Bootstrap -->
     <link
         href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.7/dist/css/bootstrap.min.css"
         rel="stylesheet">
 
+    <!-- Leaflet -->
+    <link
+        rel="stylesheet"
+        href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+    <script
+        src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js">
+    </script>
+
+    <!-- Grid Explorer CSS -->
     <link
         rel="stylesheet"
         href="/static/css/grid-explorer.css">
+
+    <!-- Map JavaScript -->
+    <script
+        defer
+        src="/static/js/map.js">
+    </script>
 
 </head>
 
@@ -32,14 +49,11 @@
     <div class="row">
 
         <!-- Sidebar -->
-
-        <div class="col-md-3 col-lg-2 sidebar">
+        <aside class="col-md-3 col-lg-2 sidebar">
 
             <div class="p-3">
 
-                <h3>
-                    Grid Explorer
-                </h3>
+                <h3>Grid Explorer</h3>
 
                 <p class="text-muted small">
                     Explore and visualize electricity grid information
@@ -47,54 +61,39 @@
 
                 <hr>
 
-                <div class="d-grid gap-2">
+                <!-- Navigation -->
+                <nav class="d-grid gap-2">
+
                     <button
-                        class="btn btn-primary"
+                        type="button"
+                        class="btn btn-outline-primary text-start"
                         hx-get="/health/"
                         hx-target="#content"
-                        hx-swap="innerHTML">
+                        hx-swap="innerHTML"
+                        hx-push-url="true">
 
                         Health
-
                     </button>
-                </div>
-
-                {% if usecases %}
-
-                <hr>
-
-                <h6 class="text-uppercase text-muted">
-                    Use Cases
-                </h6>
-
-                <div class="d-grid gap-2">
-
-                    {% for usecase in usecases %}
 
                     <button
-                        class="btn btn-outline-secondary text-start"
-
-                        hx-get="/usecase/{{ usecase.id }}"
+                        type="button"
+                        class="btn btn-outline-primary text-start"
+                        hx-get="/map/"
                         hx-target="#content"
-                        hx-swap="innerHTML">
+                        hx-swap="innerHTML"
+                        hx-push-url="true">
 
-                        {{ usecase.title }}
-
+                        Map
                     </button>
 
-                    {% endfor %}
-
-                </div>
-
-                {% endif %}
+                </nav>
 
             </div>
 
-        </div>
+        </aside>
 
         <!-- Main Content -->
-
-        <div class="col-md-9 col-lg-10">
+        <main class="col-md-9 col-lg-10">
 
             <div
                 id="content"
@@ -102,32 +101,21 @@
 
                 {% block content %}
 
-                <div class="text-center mt-5">
+                <h2>Welcome to Grid Explorer</h2>
 
-                    <h1>
-                        Grid Explorer
-                    </h1>
-
-                    <p class="lead">
-                        Explore and visualize electricity grid information based on NBNL information models and RDF/SPARQL data sources.
-                    </p>
-
-                    <p class="text-muted">
-                        Select a use case from the menu to get started.
-                    </p>
-
-                </div>
+                <p class="text-muted">
+                    Select a page from the navigation menu.
+                </p>
 
                 {% endblock %}
 
             </div>
 
-        </div>
+        </main>
 
     </div>
 
 </div>
 
 </body>
-
 </html>

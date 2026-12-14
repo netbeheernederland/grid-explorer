@@ -8,11 +8,9 @@ services:
       - "8000:8000"
     environment:
       APP_NAME: Grid Explorer
-      SPARQL_ENDPOINT: http://oxigraph:7878/query
+      SPARQL_ENDPOINT: http://oxigraph:7878/query?union-default-graph
     depends_on:
       - oxigraph
-    #networks:
-    #  - grid-network
     restart: unless-stopped
 
   oxigraph:
@@ -28,13 +26,7 @@ services:
       - /data
       - --bind
       - 0.0.0.0:7878
-    #networks:
-    #  - grid-network
     restart: unless-stopped
-
-#networks:
-#  grid-network:
-#    driver: bridge
 
 volumes:
   oxygraph-data:

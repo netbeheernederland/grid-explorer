@@ -4,8 +4,8 @@ from fastapi.staticfiles import StaticFiles
 from app.core.config import settings
 
 from app.routes.home import router as home_router
-from app.routes.usecases import router as usecase_router
 from app.routes.health import router as health_router
+from app.routes.map import router as map_router
 
 
 app = FastAPI(
@@ -26,6 +26,5 @@ app.mount(
 )
 
 app.include_router(home_router)
-app.include_router(usecase_router)
 app.include_router(health_router)
-
+app.include_router(map_router)
