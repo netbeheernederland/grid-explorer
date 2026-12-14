@@ -5,7 +5,6 @@ from fastapi import APIRouter, Request
 from fastapi.templating import Jinja2Templates
 
 from app.core.config import settings
-from app.core.usecase_registry import registry
 from app.services.sparql import SparqlService
 
 router = APIRouter()
@@ -44,7 +43,6 @@ async def health(request: Request):
         context={
             "application": settings.app_name,
             "sparql_endpoint": settings.sparql_endpoint,
-            "usecase_count": len(registry.usecases),
             "oxigraph": oxigraph,
         },
     )
