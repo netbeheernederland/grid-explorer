@@ -1,0 +1,41 @@
+PREFIX cim: <https://cim.ucaiug.io/ns#>
+
+SELECT DISTINCT
+    ?node
+    ?transformer1
+    ?transformer2
+    ?station1
+    ?station2
+    ?station1_name
+    ?station2_name
+WHERE {
+    ?node cim:TopologicalNode.BusNameMarker
+        <urn:uuid:0d66e108-3699-47a0-a331-2f4c5aada823> ;
+        cim:TopologicalNode.Terminal ?terminal1, ?terminal2 .
+
+    FILTER(STR(?terminal1) < STR(?terminal2))
+
+    ?end1 cim:TransformerEnd.Terminal ?terminal_uri1 ;
+          cim:PowerTransformerEnd.PowerTransformer ?transformer1 .
+
+    ?end2 cim:TransformerEnd.Terminal ?terminal_uri2 ;
+          cim:PowerTransformerEnd.PowerTransformer ?transformer2 .
+
+    FILTER(STR(?terminal1) = STR(?terminal_uri1))
+    FILTER(STR(?terminal2) = STR(?terminal_uri2))
+    FILTER(?transformer1 != ?transformer2)
+
+    ?transformer1 cim:Equipment.EquipmentContainer ?station1 .
+    ?transformer2 cim:Equipment.EquipmentContainer ?station2 .
+
+    ?station1 a cim:Substation .
+    ?station2 a cim:Substation .
+
+    OPTIONAL {
+        ?station1 cim:IdentifiedObject.name ?station1_name .
+    }
+
+    OPTIONAL {
+        ?station2 cim:IdentifiedObject.name ?station2_name .
+    }
+}

@@ -1,0 +1,23 @@
+PREFIX cim: <https://cim.ucaiug.io/ns#>
+PREFIX nl: <https://cim.ucaiug.io/ns/nl#>
+
+SELECT DISTINCT
+    ?usage_point
+    ?name
+    ?ean
+    ?energy_consumer
+WHERE {
+    ?usage_point a cim:UsagePoint ;
+        cim:UsagePoint.Equipments ?energy_consumer .
+
+    ?energy_consumer a cim:EnergyConsumer .
+
+    OPTIONAL {
+        ?usage_point cim:IdentifiedObject.name ?name .
+    }
+
+    OPTIONAL {
+        ?usage_point nl:IdentifiedObject.europeanArticleNumberEAN ?ean .
+    }
+}
+LIMIT 1000

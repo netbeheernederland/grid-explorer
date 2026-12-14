@@ -1,10 +1,23 @@
 PREFIX cim: <https://cim.ucaiug.io/ns#>
 
-SELECT DISTINCT ?substation ?name
+SELECT DISTINCT ?substation ?name ?voltage_kv
 WHERE {
     ?substation a cim:Substation .
 
     OPTIONAL {
         ?substation cim:IdentifiedObject.name ?name .
+    }
+
+    OPTIONAL {
+        SELECT ?substation (MAX(?value) AS ?voltage_kv)
+        WHERE {
+            ?voltage_level a cim:VoltageLevel ;
+                cim:VoltageLevel.Substation ?substation ;
+                cim:VoltageLevel.BaseVoltage ?base_voltage .
+
+            ?base_voltage cim:BaseVoltage.nominalVoltage ?voltage .
+            ?voltage cim:Voltage.value ?value .
+        }
+        GROUP BY ?substation
     }
 }
