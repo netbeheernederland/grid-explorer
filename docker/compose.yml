@@ -1,10 +1,40 @@
 services:
   grid-explorer:
-    build: .
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
     container_name: grid-explorer
     ports:
       - "8000:8000"
     environment:
       APP_NAME: Grid Explorer
-      SPARQL_ENDPOINT: http://oxygraph:7878/query
+      SPARQL_ENDPOINT: http://oxigraph:7878/query
+    depends_on:
+      - oxigraph
+    #networks:
+    #  - grid-network
     restart: unless-stopped
+
+  oxigraph:
+    image: ghcr.io/oxigraph/oxigraph:latest
+    container_name: oxigraph
+    ports:
+      - "7878:7878"
+    volumes:
+      - ../data:/data
+    command:
+      - serve
+      - --location
+      - /data
+      - --bind
+      - 0.0.0.0:7878
+    #networks:
+    #  - grid-network
+    restart: unless-stopped
+
+#networks:
+#  grid-network:
+#    driver: bridge
+
+volumes:
+  oxygraph-data:

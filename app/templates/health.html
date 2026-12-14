@@ -1,0 +1,97 @@
+<div class="p-4">
+
+    <h2>Health</h2>
+
+    <div class="card mt-4">
+        <div class="card-header">
+            Grid Explorer
+        </div>
+
+        <div class="card-body">
+            <table class="table">
+                <tr>
+                    <th>Application</th>
+                    <td>{{ application }}</td>
+                </tr>
+                <tr>
+                    <th>Status</th>
+                    <td>
+                        <span class="badge bg-success">
+                            Running
+                        </span>
+                    </td>
+                </tr>
+                <tr>
+                    <th>Use Cases Loaded</th>
+                    <td>{{ usecase_count }}</td>
+                </tr>
+            </table>
+        </div>
+    </div>
+
+    <div class="card mt-4">
+        <div class="card-header">
+            Oxigraph
+        </div>
+
+        <div class="card-body">
+            <table class="table">
+                <tr>
+                    <th>Status</th>
+                    <td>
+                        {% if oxigraph.status == "ok" %}
+                        <span class="badge bg-success">
+                            Connected
+                        </span>
+                        {% else %}
+                        <span class="badge bg-danger">
+                            Unavailable
+                        </span>
+                        {% endif %}
+                    </td>
+                </tr>
+
+                <tr>
+                    <th>SPARQL Endpoint</th>
+                    <td>
+                        <code>{{ sparql_endpoint }}</code>
+                    </td>
+                </tr>
+
+                <tr>
+                    <th>Response Time</th>
+                    <td>
+                        {% if oxigraph.response_time_ms is not none %}
+                            {{ oxigraph.response_time_ms }} ms
+                        {% else %}
+                            N/A
+                        {% endif %}
+                    </td>
+                </tr>
+
+                <tr>
+                    <th>Data Available</th>
+                    <td>
+                        {% if oxigraph.data_available is none %}
+                            Unknown
+                        {% elif oxigraph.data_available %}
+                            Yes
+                        {% else %}
+                            No
+                        {% endif %}
+                    </td>
+                </tr>
+
+                {% if oxigraph.error %}
+                <tr>
+                    <th>Error</th>
+                    <td class="text-danger">
+                        {{ oxigraph.error }}
+                    </td>
+                </tr>
+                {% endif %}
+            </table>
+        </div>
+    </div>
+
+</div>
