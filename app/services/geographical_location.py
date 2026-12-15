@@ -1,5 +1,5 @@
 from app.core.config import settings
-from app.core.sparql import SparqlService
+from app.core.sparql import SparqlService, URIRef
 
 
 class GeographicalLocationService:
@@ -14,7 +14,10 @@ class GeographicalLocationService:
         result = await self.sparql.execute(
             "geographical_location/resource_locations",
             parameters={
-                "power_system_resources": power_system_resource_ids,
+                "power_system_resources": [
+                    URIRef(resource_id)
+                    for resource_id in power_system_resource_ids
+                ],
             },
         )
 

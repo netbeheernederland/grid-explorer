@@ -1,0 +1,8 @@
+PREFIX cim: <https://cim.ucaiug.io/ns#>
+
+SELECT DISTINCT ?topological_node ?terminal
+WHERE {
+    ?topological_node a cim:TopologicalNode ;
+        cim:TopologicalNode.BusNameMarker {{bus_name_marker}} ;
+        cim:TopologicalNode.Terminal ?terminal .
+}

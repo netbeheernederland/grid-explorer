@@ -1,5 +1,5 @@
 from app.core.config import settings
-from app.core.sparql import SparqlService
+from app.core.sparql import SparqlService, URIRef
 
 
 class TopologyService:
@@ -37,3 +37,21 @@ class TopologyService:
             })
 
         return connections
+
+    async def get_topological_nodes(self, bus_name_marker: str):
+        result = await self.sparql.execute(
+            "topology/topological_node_terminals",
+            parameters={
+                "bus_name_marker": URIRef(bus_name_marker),
+            },
+        )
+
+        nodes = {}
+
+        for binding in result["results"]["bindings"]:
+            node_id = binding["topological_node"]["value"]
+            terminal_id = binding["terminal"]["value"]
+
+            nodes.setdefault(node_id, []).append(terminal_id)
+
+        return nodes

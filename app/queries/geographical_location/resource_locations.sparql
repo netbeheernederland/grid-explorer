@@ -1,19 +1,23 @@
 PREFIX cim: <https://cim.ucaiug.io/ns#>
 
-SELECT DISTINCT ?power_system_resource ?location ?position ?x ?y
+SELECT DISTINCT
+    ?power_system_resource
+    ?location
+    ?position
+    ?x
+    ?y
 WHERE {
     VALUES ?power_system_resource {
         {{power_system_resources}}
     }
 
     ?position a cim:PositionPoint ;
-              cim:PositionPoint.Location ?location ;
-              cim:PositionPoint.xPosition ?x ;
-              cim:PositionPoint.yPosition ?y .
+        cim:PositionPoint.Location ?location ;
+        cim:PositionPoint.xPosition ?x ;
+        cim:PositionPoint.yPosition ?y .
 
-    ?location cim:Location.PowerSystemResources ?resource .
+    ?location cim:Location.PowerSystemResources ?resource_id .
 
-    FILTER(
-        STR(?resource) = STR(?power_system_resource)
-    )
+    FILTER(STR(?resource_id) = STR(?power_system_resource))
 }
+

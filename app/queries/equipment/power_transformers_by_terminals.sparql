@@ -1,0 +1,20 @@
+PREFIX cim: <https://cim.ucaiug.io/ns#>
+
+SELECT DISTINCT
+    ?terminal
+    ?equipment
+    ?substation
+WHERE {
+    VALUES ?terminal {
+        {{terminal_ids}}
+    }
+
+    ?transformer_end a cim:PowerTransformerEnd ;
+        cim:TransformerEnd.Terminal ?terminal ;
+        cim:PowerTransformerEnd.PowerTransformer ?equipment .
+
+    ?equipment a cim:PowerTransformer ;
+        cim:Equipment.EquipmentContainer ?substation .
+
+    ?substation a cim:Substation .
+}

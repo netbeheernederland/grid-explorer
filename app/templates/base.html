@@ -65,6 +65,7 @@
 
                 <!-- Navigation -->
                 <nav class="d-grid gap-2">
+
                     <button
                         type="button"
                         class="btn btn-outline-primary text-start"
@@ -84,6 +85,17 @@
                         hx-push-url="true">
                         Map
                     </button>
+
+                    <button
+                        type="button"
+                        class="btn btn-outline-primary text-start"
+                        hx-get="/sparql/"
+                        hx-target="#content"
+                        hx-swap="innerHTML"
+                        hx-push-url="true">
+                        SPARQL
+                    </button>
+
                 </nav>
             </div>
         </aside>

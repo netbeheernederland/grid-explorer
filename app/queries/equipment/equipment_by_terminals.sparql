@@ -1,0 +1,16 @@
+PREFIX cim: <https://cim.ucaiug.io/ns#>
+
+SELECT DISTINCT
+    ?terminal
+    ?equipment
+    ?equipment_type
+WHERE {
+    VALUES ?terminal {
+        {{terminal_ids}}
+    }
+
+    ?terminal cim:Terminal.ConductingEquipment ?equipment .
+    ?equipment a cim:EnergyConsumer .
+
+    BIND("EnergyConsumer" AS ?equipment_type)
+}
