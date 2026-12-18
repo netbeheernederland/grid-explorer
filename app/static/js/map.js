@@ -23,15 +23,21 @@ function initializeMap() {
 
     Promise.all([
         fetch("/map/substations").then(response => {
-            if (!response.ok) throw new Error(`Substations: HTTP ${response.status}`);
+            if (!response.ok) {
+                throw new Error(`Substations: HTTP ${response.status}`);
+            }
             return response.json();
         }),
         fetch("/map/connections").then(response => {
-            if (!response.ok) throw new Error(`Connections: HTTP ${response.status}`);
+            if (!response.ok) {
+                throw new Error(`Connections: HTTP ${response.status}`);
+            }
             return response.json();
         }),
         fetch("/map/usage-points").then(response => {
-            if (!response.ok) throw new Error(`Usage points: HTTP ${response.status}`);
+            if (!response.ok) {
+                throw new Error(`Usage points: HTTP ${response.status}`);
+            }
             return response.json();
         })
     ])
@@ -39,7 +45,6 @@ function initializeMap() {
         if (!element.isConnected) return;
 
         const enabledVoltages = new Set([10, 20, 25]);
-
         const markerLayer = L.featureGroup().addTo(map);
 
         const usagePointLayer = L.markerClusterGroup({
@@ -58,30 +63,19 @@ function initializeMap() {
             }
         }).addTo(map);
 
-        const connectionLayer = L.geoJSON(null, {
-            style: {
-                color: "#2563eb",
-                weight: 2,
-                opacity: 0.8
-            },
-            onEachFeature: function(feature, layer) {
-                const popup = document.createElement("div");
-                const title = document.createElement("strong");
-                const details = document.createElement("div");
-
-                title.textContent =
-                    `${feature.properties.station1} – ${feature.properties.station2}`;
-
-                details.textContent =
-                    `${feature.properties.station1_id} – ${feature.properties.station2_id}`;
-
-                popup.append(title, details);
-                layer.bindPopup(popup);
-            }
-        });
+        // Contains only the connections belonging to the current selection.
+        const routeLayer = L.layerGroup().addTo(map);
 
         const markers = new Map();
+        const usagePointMarkers = [];
+        const stationFeatures = new Map();
+
         let selectedStationId = null;
+        let selectedUsagePointId = null;
+
+        substations.features.forEach(feature => {
+            stationFeatures.set(feature.properties.id, feature);
+        });
 
         function stationColor(voltage) {
             if (voltage === 25) return "#7c3aed";
@@ -102,20 +96,39 @@ function initializeMap() {
             );
         }
 
-        // Find all stations transitively connected to the selected station.
-        function connectedStationIds(visibleIds) {
-            if (!selectedStationId || !visibleIds.has(selectedStationId)) {
-                return new Set();
-            }
+        function stationVoltage(stationId) {
+            const feature = stationFeatures.get(stationId);
 
+            if (!feature) return null;
+
+            const voltage = Number(feature.properties.voltage_kv);
+
+            return Number.isFinite(voltage) ? voltage : null;
+        }
+
+        function stationLatLng(stationId) {
+            const feature = stationFeatures.get(stationId);
+
+            if (!feature) return null;
+
+            const coordinates = feature.geometry.coordinates;
+
+            return L.latLng(coordinates[1], coordinates[0]);
+        }
+
+        // Build an adjacency list from the existing Substation connections.
+        function buildAdjacency(visibleIds) {
             const adjacency = new Map();
 
             connections.features.forEach(feature => {
-                const p = feature.properties;
-                const station1 = p.station1_id;
-                const station2 = p.station2_id;
+                const properties = feature.properties;
+                const station1 = properties.station1_id;
+                const station2 = properties.station2_id;
 
-                if (!visibleIds.has(station1) || !visibleIds.has(station2)) {
+                if (
+                    !visibleIds.has(station1) ||
+                    !visibleIds.has(station2)
+                ) {
                     return;
                 }
 
@@ -127,54 +140,163 @@ function initializeMap() {
                     adjacency.set(station2, []);
                 }
 
-                adjacency.get(station1).push(station2);
-                adjacency.get(station2).push(station1);
+                adjacency.get(station1).push({
+                    stationId: station2,
+                    feature
+                });
+
+                adjacency.get(station2).push({
+                    stationId: station1,
+                    feature
+                });
             });
 
-            const connected = new Set([selectedStationId]);
-            const queue = [selectedStationId];
-
-            while (queue.length > 0) {
-                const current = queue.shift();
-
-                for (const neighbour of adjacency.get(current) || []) {
-                    if (connected.has(neighbour)) continue;
-
-                    connected.add(neighbour);
-                    queue.push(neighbour);
-                }
-            }
-
-            return connected;
+            return adjacency;
         }
 
-        function updateConnections(connectedIds) {
-            connectionLayer.clearLayers();
+        // Follow connections only towards a strictly higher voltage level.
+        // All branches and all reachable higher levels are retained.
+        function findHigherVoltageChain(rootIds, visibleIds) {
+            const adjacency = buildAdjacency(visibleIds);
+            const visited = new Set();
+            const selectedConnections = new Map();
+            const queue = [];
 
-            if (!selectedStationId || connectedIds.size <= 1) {
-                map.removeLayer(connectionLayer);
-                return;
-            }
-
-            const selectedConnections = connections.features.filter(feature => {
-                const p = feature.properties;
-
-                return (
-                    connectedIds.has(p.station1_id) &&
-                    connectedIds.has(p.station2_id)
-                );
+            rootIds.forEach(rootId => {
+                if (visibleIds.has(rootId) && !visited.has(rootId)) {
+                    visited.add(rootId);
+                    queue.push(rootId);
+                }
             });
 
-            connectionLayer.addData({
-                type: "FeatureCollection",
-                features: selectedConnections
+            while (queue.length > 0) {
+                const currentId = queue.shift();
+                const currentVoltage = stationVoltage(currentId);
+
+                if (currentVoltage === null) continue;
+
+                const neighbours = adjacency.get(currentId) || [];
+
+                neighbours.forEach(({ stationId, feature }) => {
+                    const neighbourVoltage = stationVoltage(stationId);
+
+                    if (
+                        neighbourVoltage === null ||
+                        neighbourVoltage <= currentVoltage
+                    ) {
+                        return;
+                    }
+
+                    const p = feature.properties;
+                    const connectionKey = [
+                        p.station1_id,
+                        p.station2_id
+                    ].sort().join("|");
+
+                    selectedConnections.set(connectionKey, feature);
+
+                    if (!visited.has(stationId)) {
+                        visited.add(stationId);
+                        queue.push(stationId);
+                    }
+                });
+            }
+
+            return {
+                stationIds: visited,
+                connections: Array.from(selectedConnections.values())
+            };
+        }
+
+        function clearRoutes() {
+            routeLayer.clearLayers();
+        }
+
+        function drawHigherVoltageConnections(rootIds, visibleIds) {
+            const chain = findHigherVoltageChain(rootIds, visibleIds);
+
+            chain.connections.forEach(feature => {
+                L.geoJSON(feature, {
+                    style: {
+                        color: "#2563eb",
+                        weight: 4,
+                        opacity: 0.9
+                    },
+                    onEachFeature: function(connection, layer) {
+                        const p = connection.properties;
+
+                        const popup = document.createElement("div");
+                        const title = document.createElement("strong");
+                        const details = document.createElement("div");
+
+                        title.textContent =
+                            `${p.station1} – ${p.station2}`;
+
+                        details.textContent =
+                            `${stationVoltage(p.station1_id)} kV – ` +
+                            `${stationVoltage(p.station2_id)} kV`;
+
+                        popup.append(title, details);
+                        layer.bindPopup(popup);
+                    }
+                }).addTo(routeLayer);
             });
 
-            if (selectedConnections.length > 0) {
-                connectionLayer.addTo(map);
-            } else {
-                map.removeLayer(connectionLayer);
-            }
+            return chain.stationIds;
+        }
+
+        function drawUsagePointConnections(usagePoint) {
+            const properties = usagePoint.properties;
+            const coordinates = usagePoint.geometry.coordinates;
+            const usagePointLatLng = L.latLng(
+                coordinates[1],
+                coordinates[0]
+            );
+
+            const relatedSubstations = properties.substations || [];
+            const visibleIds = visibleStationIds();
+            const rootIds = [];
+
+            relatedSubstations.forEach(substation => {
+                const stationId = substation.id;
+
+                if (!visibleIds.has(stationId)) return;
+
+                const stationPosition = stationLatLng(stationId);
+
+                if (!stationPosition) return;
+
+                rootIds.push(stationId);
+
+                // Orange line: UsagePoint to its directly associated Substation.
+                L.polyline(
+                    [usagePointLatLng, stationPosition],
+                    {
+                        color: "#f59e0b",
+                        weight: 4,
+                        opacity: 1,
+                        dashArray: "7, 5"
+                    }
+                ).addTo(routeLayer);
+            });
+
+            return drawHigherVoltageConnections(rootIds, visibleIds);
+        }
+
+        function updateUsagePoints() {
+            usagePointMarkers.forEach(item => {
+                const selected =
+                    item.id === selectedUsagePointId;
+
+                item.marker.setStyle({
+                    radius: selected ? 8 : 5,
+                    fillColor: "#f59e0b",
+                    color: selected ? "#7c2d12" : "#ffffff",
+                    weight: selected ? 3 : 1.5,
+                    fillOpacity: 1,
+                    opacity: 1
+                });
+            });
         }
 
         function updateMarkers() {
@@ -182,11 +304,35 @@ function initializeMap() {
 
             const visibleIds = visibleStationIds();
 
-            if (selectedStationId && !visibleIds.has(selectedStationId)) {
+            if (
+                selectedStationId &&
+                !visibleIds.has(selectedStationId)
+            ) {
                 selectedStationId = null;
             }
 
-            const connectedIds = connectedStationIds(visibleIds);
+            clearRoutes();
+
+            let routeStationIds = new Set();
+
+            if (selectedUsagePointId !== null) {
+                const selectedUsagePoint = usagePoints.features.find(
+                    feature => feature.properties.id === selectedUsagePointId
+                );
+
+                if (selectedUsagePoint) {
+                    routeStationIds = drawUsagePointConnections(
+                        selectedUsagePoint
+                    );
+                } else {
+                    selectedUsagePointId = null;
+                }
+            } else if (selectedStationId !== null) {
+                routeStationIds = drawHigherVoltageConnections(
+                    [selectedStationId],
+                    visibleIds
+                );
+            }
 
             substations.features.forEach(feature => {
                 const id = feature.properties.id;
@@ -196,9 +342,9 @@ function initializeMap() {
                 const marker = markers.get(id);
 
                 if (id === selectedStationId) {
+                    marker.setRadius(8);
+                } else if (routeStationIds.has(id)) {
                     marker.setRadius(7);
-                } else if (connectedIds.has(id)) {
-                    marker.setRadius(6);
                 } else {
                     marker.setRadius(5);
                 }
@@ -206,10 +352,10 @@ function initializeMap() {
                 marker.addTo(markerLayer);
             });
 
-            updateConnections(connectedIds);
+            updateUsagePoints();
         }
 
-        // Station markers
+        // Substation markers
         substations.features.forEach(feature => {
             const voltage = Number(feature.properties.voltage_kv);
 
@@ -245,16 +391,26 @@ function initializeMap() {
             marker.bindPopup(popup);
 
             marker.on("click", function() {
-                selectedStationId = feature.properties.id;
+                const stationId = feature.properties.id;
+
+                selectedStationId =
+                    selectedStationId === stationId
+                        ? null
+                        : stationId;
+
+                selectedUsagePointId = null;
+
                 updateMarkers();
             });
 
             markers.set(feature.properties.id, marker);
         });
 
-        // Usage point markers
+        // UsagePoint markers and their Substation relationships
         usagePoints.features.forEach(feature => {
             const coordinates = feature.geometry.coordinates;
+            const properties = feature.properties;
+            const relatedSubstations = properties.substations || [];
 
             const marker = L.circleMarker(
                 [coordinates[1], coordinates[0]],
@@ -270,16 +426,51 @@ function initializeMap() {
             const popup = document.createElement("div");
             const name = document.createElement("strong");
             const id = document.createElement("div");
+            const substationTitle = document.createElement("div");
 
-            name.textContent =
-                feature.properties.name || "Overdrachtspunt";
+            name.textContent = properties.name || "Overdrachtspunt";
+            id.textContent = properties.id;
+            substationTitle.textContent = "Connected substations:";
 
-            id.textContent = feature.properties.id;
+            popup.append(name, id, substationTitle);
 
-            popup.append(name, id);
+            if (relatedSubstations.length > 0) {
+                const list = document.createElement("ul");
+
+                relatedSubstations.forEach(substation => {
+                    const item = document.createElement("li");
+                    item.textContent = substation.name;
+                    list.appendChild(item);
+                });
+
+                popup.appendChild(list);
+            } else {
+                const none = document.createElement("div");
+                none.textContent = "No connected substations";
+                popup.appendChild(none);
+            }
+
             marker.bindPopup(popup);
 
+            marker.on("click", function() {
+                const usagePointId = properties.id;
+
+                selectedUsagePointId =
+                    selectedUsagePointId === usagePointId
+                        ? null
+                        : usagePointId;
+
+                selectedStationId = null;
+
+                updateMarkers();
+            });
+
             usagePointLayer.addLayer(marker);
+
+            usagePointMarkers.push({
+                id: properties.id,
+                marker
+            });
         });
 
         // Map filter control
@@ -362,7 +553,7 @@ function initializeMap() {
             }
         });
 
-        map.addControl(new MapFilter());
+        map.addControl(new MapFilter);
 
         updateMarkers();
 
