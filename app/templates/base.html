@@ -6,7 +6,6 @@
     <meta
         name="viewport"
         content="width=device-width, initial-scale=1">
-
     <title>Grid Explorer</title>
 
     <!-- HTMX -->
@@ -21,18 +20,15 @@
     <link
         rel="stylesheet"
         href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
     <!-- Leaflet MarkerCluster -->
     <link
         rel="stylesheet"
         href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
-
     <link
         rel="stylesheet"
         href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
-
     <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
 
     <!-- Grid Explorer CSS -->
@@ -49,23 +45,19 @@
 
 <body>
 <div class="container-fluid">
-
     <div class="row">
 
         <!-- Sidebar -->
         <aside class="col-md-3 col-lg-2 sidebar">
             <div class="p-3">
                 <h3>Grid Explorer</h3>
-
                 <p class="text-muted small">
                     Explore and visualize electricity grid information
                 </p>
-
                 <hr>
 
                 <!-- Navigation -->
                 <nav class="d-grid gap-2">
-
                     <button
                         type="button"
                         class="btn btn-outline-primary text-start"
@@ -89,13 +81,22 @@
                     <button
                         type="button"
                         class="btn btn-outline-primary text-start"
+                        hx-get="/tree/"
+                        hx-target="#content"
+                        hx-swap="innerHTML"
+                        hx-push-url="true">
+                        Tree Explorer
+                    </button>
+
+                    <button
+                        type="button"
+                        class="btn btn-outline-primary text-start"
                         hx-get="/sparql/"
                         hx-target="#content"
                         hx-swap="innerHTML"
                         hx-push-url="true">
                         SPARQL
                     </button>
-
                 </nav>
             </div>
         </aside>
@@ -105,19 +106,17 @@
             <div
                 id="content"
                 class="p-4">
-
                 {% block content %}
                 <h2>Welcome to Grid Explorer</h2>
-
                 <p class="text-muted">
                     Select a page from the navigation menu.
                 </p>
                 {% endblock %}
-
             </div>
         </main>
 
     </div>
 </div>
 </body>
+
 </html>

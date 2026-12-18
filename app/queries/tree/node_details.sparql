@@ -1,0 +1,44 @@
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX cim: <https://cim.ucaiug.io/ns#>
+
+SELECT DISTINCT
+    ?type
+    ?name
+    ?end_number
+    ?active_power
+    ?analog_value
+    ?postal_code
+    ?street_number
+    ?voltage
+WHERE {
+    {{resource_id}} rdf:type ?type .
+
+    OPTIONAL {
+        {{resource_id}} cim:IdentifiedObject.name ?name .
+    }
+
+    OPTIONAL {
+        {{resource_id}} cim:TransformerEnd.endNumber ?end_number .
+    }
+
+    OPTIONAL {
+        {{resource_id}} cim:ActivePower.value ?active_power .
+    }
+
+    OPTIONAL {
+        {{resource_id}} cim:AnalogValue.value ?analog_value .
+    }
+
+    OPTIONAL {
+        {{resource_id}} cim:StreetAddress.postalCode ?postal_code .
+    }
+
+    OPTIONAL {
+        {{resource_id}} cim:StreetDetail.number ?street_number .
+    }
+
+    OPTIONAL {
+        {{resource_id}} cim:Voltage.value ?voltage .
+    }
+}
+ORDER BY ?type ?name

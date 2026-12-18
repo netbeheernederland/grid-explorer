@@ -1,0 +1,462 @@
+
+<div class="container-fluid py-4">
+    <h2>Tree Explorer</h2>
+    <p class="text-muted">
+        Explore the RDF graph freely or follow a predefined CIM pattern.
+    </p>
+
+    <div class="card mb-3">
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-lg-6">
+                    <label for="resource-id" class="form-label">Resource IRI</label>
+                    <input
+                        id="resource-id"
+                        class="form-control"
+                        type="text"
+                        value="urn:uuid:3061d9bc-a20e-4b72-85b7-042c731f86be"
+                    >
+                </div>
+
+                <div class="col-lg-2">
+                    <label for="tree-mode" class="form-label">Mode</label>
+                    <select id="tree-mode" class="form-select">
+                        <option value="free">Free</option>
+                        <option value="pattern">Pattern</option>
+                    </select>
+                </div>
+
+                <div class="col-lg-2" id="pattern-container" hidden>
+                    <label for="tree-pattern" class="form-label">Pattern</label>
+                    <select id="tree-pattern" class="form-select"></select>
+                </div>
+
+                <div class="col-lg-1">
+                    <label for="max-children" class="form-label">Max.</label>
+                    <input
+                        id="max-children"
+                        class="form-control"
+                        type="number"
+                        min="1"
+                        max="100"
+                        step="1"
+                        value="5"
+                        title="Maximum number of children per query (1–100)"
+                    >
+                </div>
+
+                <div class="col-lg-1 d-flex align-items-end">
+                    <button id="load-tree" class="btn btn-primary w-100">
+                        Load
+                    </button>
+                </div>
+            </div>
+
+            <div class="form-check mt-3" id="hide-connectivity-container" hidden>
+                <input
+                    class="form-check-input"
+                    type="checkbox"
+                    id="hide-connectivity"
+                    checked
+                >
+                <label class="form-check-label" for="hide-connectivity">
+                    Hide Terminal and ConnectivityNode
+                </label>
+            </div>
+        </div>
+    </div>
+
+    <div id="tree-status" class="text-muted mb-3"></div>
+    <div id="tree-container" class="tree-container"></div>
+</div>
+
+<style>
+    .tree-container {
+        overflow-x: auto;
+        padding: 0.5rem 0;
+    }
+
+    .tree-node {
+        margin: 0.25rem 0;
+    }
+
+    .tree-node-content {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.5rem;
+        min-width: max-content;
+    }
+
+    .tree-children {
+        margin-left: 1.5rem;
+        padding-left: 1rem;
+        border-left: 1px solid var(--bs-border-color, #dee2e6);
+    }
+
+    .tree-toggle {
+        width: 1.5rem;
+        flex: 0 0 1.5rem;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        text-align: center;
+    }
+
+    .tree-toggle:disabled {
+        visibility: hidden;
+    }
+
+    .tree-label {
+        font-family: var(--bs-font-monospace, monospace);
+        font-size: 0.875rem;
+        overflow-wrap: anywhere;
+    }
+
+    .tree-resource-id {
+        cursor: copy;
+        text-decoration: underline dotted;
+        text-underline-offset: 3px;
+    }
+
+    .tree-resource-id:hover {
+        color: var(--bs-primary);
+    }
+
+    .tree-reference {
+        color: var(--bs-secondary-color, #6c757d);
+        font-style: italic;
+    }
+
+    .tree-reference-arrow {
+        color: var(--bs-secondary-color, #6c757d);
+        font-size: 1rem;
+        margin-left: 0.25rem;
+    }
+
+    .tree-error {
+        color: var(--bs-danger, #dc3545);
+    }
+</style>
+
+<script>
+(() => {
+    const resourceInput = document.getElementById("resource-id");
+    const modeSelect = document.getElementById("tree-mode");
+    const patternSelect = document.getElementById("tree-pattern");
+    const patternContainer = document.getElementById("pattern-container");
+    const hideContainer = document.getElementById("hide-connectivity-container");
+    const hideCheckbox = document.getElementById("hide-connectivity");
+    const maxChildrenInput = document.getElementById("max-children");
+    const loadButton = document.getElementById("load-tree");
+    const treeContainer = document.getElementById("tree-container");
+    const status = document.getElementById("tree-status");
+
+    let patterns = [];
+
+    function setStatus(message, isError = false) {
+        status.textContent = message;
+        status.classList.toggle("tree-error", isError);
+    }
+
+    function updateModeControls() {
+        const isPattern = modeSelect.value === "pattern";
+        patternContainer.hidden = !isPattern;
+        hideContainer.hidden = !isPattern;
+    }
+
+    async function requestJson(url) {
+        const response = await fetch(url);
+
+        if (!response.ok) {
+            let message = `HTTP ${response.status}`;
+
+            try {
+                const body = await response.json();
+                message = body.detail || message;
+            } catch (_) {
+                // Keep the HTTP status as the error message.
+            }
+
+            throw new Error(message);
+        }
+
+        return response.json();
+    }
+
+    async function loadPatterns() {
+        patterns = await requestJson("/tree/patterns");
+        patternSelect.replaceChildren();
+
+        for (const pattern of patterns) {
+            const option = document.createElement("option");
+            option.value = pattern.id;
+            option.textContent = `${pattern.id} — ${pattern.label}`;
+            option.title = pattern.description || "";
+            patternSelect.appendChild(option);
+        }
+    }
+
+    function createElement(tag, className, text) {
+        const element = document.createElement(tag);
+
+        if (className) {
+            element.className = className;
+        }
+
+        if (text !== undefined) {
+            element.textContent = text;
+        }
+
+        return element;
+    }
+
+    function createNodeElement(node, context) {
+        const wrapper = createElement("div", "tree-node");
+        const content = createElement("div", "tree-node-content");
+        const toggle = createElement("button", "tree-toggle", "+");
+        const label = createElement("span", "tree-label");
+        const childrenContainer = createElement("div", "tree-children");
+
+        const fullLabel = node.label || node.related || "";
+        const shortId = node.id ? node.id.slice(-8) : null;
+        const idSuffix = shortId ? `(${shortId})` : null;
+
+        if (idSuffix && fullLabel.endsWith(idSuffix)) {
+            label.textContent = fullLabel.slice(0, -idSuffix.length);
+
+            const identifier = createElement(
+                "span",
+                "tree-resource-id",
+                idSuffix
+            );
+
+            identifier.title = `Double-click to copy full IRI: ${node.id}`;
+
+            identifier.addEventListener("dblclick", event => {
+                event.stopPropagation();
+                resourceInput.value = node.id;
+                resourceInput.focus();
+                resourceInput.select();
+            });
+
+            label.appendChild(identifier);
+        } else {
+            label.textContent = fullLabel;
+        }
+
+        toggle.type = "button";
+        toggle.setAttribute("aria-label", "Expand node");
+        toggle.disabled = !node.id || node.reference;
+
+        if (node.reference) {
+            label.classList.add("tree-reference");
+
+            const arrow = createElement(
+                "span",
+                "tree-reference-arrow",
+                "↩"
+            );
+            arrow.setAttribute("title", "Previously visited resource");
+
+            content.append(toggle, label, arrow);
+        } else {
+            content.append(toggle, label);
+        }
+
+        wrapper.append(content, childrenContainer);
+
+        let expanded = false;
+        let loaded = false;
+
+        toggle.addEventListener("click", async () => {
+            if (expanded) {
+                childrenContainer.hidden = true;
+                toggle.textContent = "+";
+                toggle.setAttribute("aria-label", "Expand node");
+                expanded = false;
+                return;
+            }
+
+            if (!loaded) {
+                toggle.textContent = "…";
+                toggle.disabled = true;
+
+                try {
+                    const children = await fetchChildren(node, context);
+                    renderChildren(children, childrenContainer, context, node);
+                    loaded = true;
+                } catch (error) {
+                    childrenContainer.replaceChildren(
+                        createElement("div", "tree-error", error.message)
+                    );
+                } finally {
+                    toggle.disabled = false;
+                }
+            }
+
+            childrenContainer.hidden = false;
+            toggle.textContent = "−";
+            toggle.setAttribute("aria-label", "Collapse node");
+            expanded = true;
+        });
+
+        return wrapper;
+    }
+
+    async function fetchChildren(node, context) {
+        const params = new URLSearchParams();
+
+        params.set("resource_id", node.id);
+        params.set("mode", context.mode);
+        params.set("max_children", String(context.maxChildren));
+
+        for (const id of context.visited) {
+            params.append("visited", id);
+        }
+
+        if (context.mode === "pattern") {
+            params.set("pattern", context.pattern);
+            params.set("level", String(node.level));
+            params.set(
+                "hide_connectivity",
+                String(context.hideConnectivity)
+            );
+        }
+
+        return requestJson(`/tree/children?${params.toString()}`);
+    }
+
+    function renderChildren(children, container, context, parentNode) {
+        container.replaceChildren();
+
+        if (!children.length) {
+            container.appendChild(
+                createElement("div", "tree-meta", "No matching relationships")
+            );
+            return;
+        }
+
+        for (const child of children) {
+            const nextVisited = new Set(context.visited);
+            nextVisited.add(parentNode.id);
+
+            if (child.id) {
+                nextVisited.add(child.id);
+            }
+
+            const childContext = {
+                ...context,
+                visited: Array.from(nextVisited),
+            };
+
+            container.appendChild(
+                createNodeElement(child, childContext)
+            );
+        }
+    }
+
+    async function loadTree() {
+        const resourceId = resourceInput.value.trim();
+        const maxChildren = Number(maxChildrenInput.value);
+
+        if (!resourceId) {
+            setStatus("Enter a resource IRI.", true);
+            return;
+        }
+
+        if (
+            !Number.isInteger(maxChildren) ||
+            maxChildren < 1 ||
+            maxChildren > 100
+        ) {
+            setStatus("Maximum children must be an integer between 1 and 100.", true);
+            maxChildrenInput.focus();
+            return;
+        }
+
+        treeContainer.replaceChildren();
+        setStatus("Loading resource…");
+        loadButton.disabled = true;
+
+        try {
+            const root = await requestJson(
+                `/tree/node?resource_id=${encodeURIComponent(resourceId)}`
+            );
+
+            const mode = modeSelect.value;
+            const pattern = patternSelect.value;
+
+            if (mode === "pattern") {
+                const selectedPattern = patterns.find(
+                    item => item.id === pattern
+                );
+
+                if (!selectedPattern) {
+                    throw new Error("Select a valid pattern.");
+                }
+
+                const rootClass = root.types || [];
+                const expectedRootClass = {
+                    PT: "cim:PowerTransformer",
+                    SS2: "cim:Substation",
+                }[pattern];
+
+                if (
+                    expectedRootClass &&
+                    !rootClass.includes(expectedRootClass)
+                ) {
+                    throw new Error(
+                        `The root resource is not a ${expectedRootClass}.`
+                    );
+                }
+            }
+
+            const rootNode = {
+                ...root,
+                predicate: null,
+                direction: null,
+                level: 0,
+            };
+
+            const context = {
+                mode,
+                pattern,
+                hideConnectivity: hideCheckbox.checked,
+                maxChildren,
+                visited: [resourceId],
+            };
+
+            const rootElement = createNodeElement(rootNode, context);
+            treeContainer.appendChild(rootElement);
+
+            setStatus(
+                `Loaded ${root.name || root.id} (${root.type || "unknown type"}).`
+            );
+
+            // Expand the root once so the first level is immediately visible.
+            const toggle = rootElement.querySelector(".tree-toggle");
+
+            if (toggle && !toggle.disabled) {
+                toggle.click();
+            }
+        } catch (error) {
+            setStatus(error.message, true);
+        } finally {
+            loadButton.disabled = false;
+        }
+    }
+
+    modeSelect.addEventListener("change", updateModeControls);
+    loadButton.addEventListener("click", loadTree);
+
+    resourceInput.addEventListener("keydown", event => {
+        if (event.key === "Enter") {
+            loadTree();
+        }
+    });
+
+    updateModeControls();
+    loadPatterns().catch(error => setStatus(error.message, true));
+})();
+</script>

@@ -1,0 +1,51 @@
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX cim: <https://cim.ucaiug.io/ns#>
+
+SELECT DISTINCT
+    ?direction
+    ?predicate
+    ?related
+    ?related_type
+    ?related_name
+WHERE {
+    {
+        SELECT DISTINCT
+            ?direction
+            ?predicate
+            ?related
+        WHERE {
+            {
+                BIND("outgoing" AS ?direction)
+                {{resource_id}} ?predicate ?related .
+            }
+            UNION
+            {
+                BIND("incoming" AS ?direction)
+                ?related ?predicate {{resource_id}} .
+            }
+
+            FILTER (isIRI(?related))
+
+            FILTER EXISTS {
+                ?related rdf:type ?resource_type .
+                FILTER (
+                    STRSTARTS(
+                        STR(?resource_type),
+                        "https://cim.ucaiug.io/ns#"
+                    )
+                )
+            }
+        }
+        ORDER BY ?direction ?predicate ?related
+        LIMIT {{max_children}}
+    }
+
+    OPTIONAL {
+        ?related rdf:type ?related_type .
+    }
+
+    OPTIONAL {
+        ?related cim:IdentifiedObject.name ?related_name .
+    }
+}
+ORDER BY ?direction ?predicate ?related
